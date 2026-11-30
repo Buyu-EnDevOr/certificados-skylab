@@ -1,0 +1,24 @@
+# Segredos e variáveis de ambiente
+.env
+.env.*
+*.local
+*firebase-adminsdk*.json
+*service-account*.json
+*.pem
+*.key
+
+# Dependências e build
+node_modules/
+.vercel/
+dist/
+
+# Logs e depuração
+*.log
+firebase-debug.log
+firestore-debug.log
+
+# Sistema operacional e editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/settings.local.json
