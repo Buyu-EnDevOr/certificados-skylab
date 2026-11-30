@@ -1,13 +1,21 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta property="og:title" content="Chronos Acadêmico | Cofre de Horas Complementares" />
-<meta property="og:description" content="Guarde seus certificados na nuvem, acompanhe sua meta de formatura em tempo real e gere seu relatório em PDF." />
-<meta property="og:url" content="https://certificados-skylab.vercel.app/" />
-<meta property="og:type" content="website" />
+  <!-- PWA / Tela cheia no Android e iOS -->
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#060913" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Chronos" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Painel | Chronos Acadêmico</title>
+  <meta property="og:title" content="Chronos Acadêmico | Cofre de Horas Complementares" />
+  <meta property="og:description" content="Guarde seus certificados de horas complementares, extensão, pesquisa e monitoria na nuvem e gere seu relatório em PDF." />
+  <meta property="og:url" content="https://certificados-skylab.vercel.app/" />
+  <meta property="og:type" content="website" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
@@ -18,7 +26,7 @@
 <body data-page="dashboard">
 
   <div class="app-layout">
-    <!-- TOPBAR ÚNICA (SEM DUPLICAÇÃO) -->
+    <!-- TOPBAR LIMPA -->
     <header class="topbar glass-card">
       <div class="cluster">
         <div class="brand-icon">
@@ -30,7 +38,7 @@
         </div>
       </div>
 
-      <!-- NAVEGAÇÃO DE ABAS (PAINEL vs ABA EXCLUSIVA FAQ & BUGS/DICAS) -->
+      <!-- ABAS: PAINEL vs FAQ & BUGS -->
       <nav class="tabs-nav" aria-label="Navegação principal">
         <button type="button" class="tab-btn active" data-tab-btn="tab-painel">
           <i class="ph-bold ph-chart-pie-slice"></i>
@@ -42,9 +50,8 @@
         </button>
       </nav>
 
-      <!-- AÇÕES DO TOPO -->
+      <!-- AÇÕES PRINCIPAIS -->
       <div class="cluster">
-        <!-- Botão Admin: removido automaticamente do DOM se não for pedroeliasm08@gmail.com -->
         <button type="button" id="btn-admin-panel" class="btn btn--admin" hidden title="Painel exclusivo do Administrador">
           <i class="ph-fill ph-shield-star"></i>
           <span>Admin</span>
@@ -53,12 +60,7 @@
 
         <button type="button" id="btn-export-pdf" class="btn btn--pdf" title="Gerar dossiê completo em PDF para a faculdade">
           <i class="ph-bold ph-file-pdf"></i>
-          <span>Baixar Relatório PDF</span>
-        </button>
-
-        <button type="button" id="btn-open-quota" class="btn btn--ghost">
-          <i class="ph ph-sliders-horizontal"></i>
-          <span>Meta: <strong id="header-quota-val" class="mono-text">200h</strong></span>
+          <span>Relatório PDF</span>
         </button>
 
         <button type="button" id="btn-logout" class="btn btn--icon" title="Sair da conta" aria-label="Sair da conta">
@@ -72,33 +74,67 @@
          ==================================================================== -->
     <main id="tab-painel" class="main-grid center">
       
-      <!-- COLUNA 1: GRÁFICO E STATUS DA COTA -->
+      <!-- COLUNA 1: GRÁFICO MULTICORES COM SETINHA + CONFIGURAÇÕES EMBAIXO -->
       <section class="glass-card widget stack" aria-live="polite">
         <div class="panel-header cluster">
           <div>
-            <h3>Progresso da Cota</h3>
-            <p class="text-dim">Cálculo automático das suas horas</p>
+            <h3 id="chart-heading">Visão Geral</h3>
+            <p class="text-dim">Selecione a área na setinha</p>
           </div>
-          <span id="status-badge" class="badge">Em andamento</span>
+
+          <!-- SETINHA DO GRÁFICO (DROPDOWN COMPACTO) -->
+          <div class="dropdown-wrap" id="chart-dropdown">
+            <button type="button" id="btn-chart-menu" class="btn btn--ghost btn--compact" aria-expanded="false">
+              <span id="chart-filter-label">Tudo</span>
+              <i class="ph-bold ph-caret-down dropdown-caret"></i>
+            </button>
+
+            <div class="dropdown-menu glass-card" id="chart-menu-list" hidden>
+              <button type="button" class="dropdown-item active" data-chart-view="all">
+                <span class="dot dot--all"></span>
+                <span>Tudo (Multicores)</span>
+              </button>
+              <button type="button" class="dropdown-item" data-chart-view="complementares">
+                <span class="dot dot--complementares"></span>
+                <span>Complementares</span>
+              </button>
+              <button type="button" class="dropdown-item" data-chart-view="extensao">
+                <span class="dot dot--extensao"></span>
+                <span>Projetos de Extensão</span>
+              </button>
+              <button type="button" class="dropdown-item" data-chart-view="pesquisa">
+                <span class="dot dot--pesquisa"></span>
+                <span>Projetos de Pesquisa</span>
+              </button>
+              <button type="button" class="dropdown-item" data-chart-view="monitoria">
+                <span class="dot dot--monitoria"></span>
+                <span>Monitoria</span>
+              </button>
+            </div>
+          </div>
         </div>
 
+        <!-- GRÁFICO CIRCULAR MULTI-SEGMENTO -->
         <div class="chart-box centered">
           <svg class="ring-svg" width="220" height="220" viewBox="0 0 220 220">
-            <defs>
-              <linearGradient id="cyberGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#06b6d4" />
-                <stop offset="100%" stop-color="#8b5cf6" />
-              </linearGradient>
-            </defs>
             <circle class="ring-bg" cx="110" cy="110" r="92" />
-            <circle id="ring-progress" class="ring-meter" cx="110" cy="110" r="92" />
+            <circle id="seg-complementares" class="ring-seg" cx="110" cy="110" r="92" stroke="#06b6d4" />
+            <circle id="seg-extensao" class="ring-seg" cx="110" cy="110" r="92" stroke="#8b5cf6" />
+            <circle id="seg-pesquisa" class="ring-seg" cx="110" cy="110" r="92" stroke="#34d399" />
+            <circle id="seg-monitoria" class="ring-seg" cx="110" cy="110" r="92" stroke="#fbbf24" />
           </svg>
           <div class="chart-readout stack centered">
             <strong id="chart-percent" class="readout-percent">0%</strong>
-            <span class="readout-label">Concluído</span>
+            <span id="status-badge" class="badge">Em andamento</span>
           </div>
         </div>
 
+        <!-- LEGENDA COLORIDA COM HORAS / HORAS TOTAIS (ex: 26h/150h) -->
+        <div id="chart-legend" class="chart-legend">
+          <!-- Renderizado via JS com valores dinâmicos por cor -->
+        </div>
+
+        <!-- RESUMO NUMÉRICO DA VISÃO ATUAL -->
         <div class="stats-grid">
           <div class="stat-item">
             <span class="stat-item__label">Computadas</span>
@@ -106,36 +142,42 @@
           </div>
           <div class="stat-item">
             <span class="stat-item__label">Faltam</span>
-            <strong id="stat-left" class="stat-item__val text-amber">200h</strong>
+            <strong id="stat-left" class="stat-item__val text-amber">0h</strong>
           </div>
           <div class="stat-item">
-            <span class="stat-item__label">Exigido</span>
-            <strong id="stat-total" class="stat-item__val">200h</strong>
+            <span class="stat-item__label">Meta</span>
+            <strong id="stat-total" class="stat-item__val">0h</strong>
           </div>
         </div>
+
+        <!-- BOTÃO DE CONFIGURAÇÕES EMBAIXO DO GRÁFICO -->
+        <button type="button" id="btn-open-quota" class="btn btn--ghost" style="width: 100%;">
+          <i class="ph-bold ph-gear-six"></i>
+          <span>Configurações de Horas por Área</span>
+        </button>
       </section>
 
       <!-- COLUNA 2: ADICIONAR CERTIFICADO -->
       <section class="glass-card widget stack">
         <div class="panel-header">
           <h3>Guardar Novo Certificado</h3>
-          <p class="text-dim">Envie a foto ou print do certificado — nós comprimimos e salvamos na nuvem automaticamente</p>
+          <p class="text-dim">Escolha a área correspondente e envie a foto ou print do certificado</p>
         </div>
 
         <form id="cert-form" class="stack">
           <div class="field">
-            <label for="cert-name" class="field__label">Nome do Evento ou Curso</label>
-            <input type="text" id="cert-name" class="field__input" placeholder="Ex: Palestra de Gestão, Curso de Excel..." required />
+            <label for="cert-name" class="field__label">Nome do Evento, Projeto ou Curso</label>
+            <input type="text" id="cert-name" class="field__input" placeholder="Ex: Semana Acadêmica, PIBIC, Monitoria de Cálculo..." required />
           </div>
 
           <div class="form-row">
             <div class="field">
-              <label for="cert-category" class="field__label">Categoria</label>
+              <label for="cert-category" class="field__label">Tipo / Área Acadêmica</label>
               <select id="cert-category" class="field__input">
-                <option value="Ensino">Ensino / Curso</option>
-                <option value="Extensão">Extensão / Evento</option>
-                <option value="Pesquisa">Pesquisa / Iniciação</option>
-                <option value="Monitoria">Monitoria / Estágio</option>
+                <option value="Complementares">Horas Complementares</option>
+                <option value="Extensão">Projetos de Extensão</option>
+                <option value="Pesquisa">Projetos de Pesquisa</option>
+                <option value="Monitoria">Monitoria</option>
               </select>
             </div>
 
@@ -162,21 +204,57 @@
         </form>
       </section>
 
-      <!-- COFRE DE CERTIFICADOS -->
+      <!-- COFRE DE CERTIFICADOS EM PRATELEIRAS + BOTÃO DE FILTRO -->
       <section class="glass-card widget vault-panel stack">
         <div class="vault-header cluster">
           <div>
-            <h3>Meus Certificados Salvos</h3>
-            <p class="text-dim">Visualize na tela, baixe individualmente ou gere o Relatório PDF único para a secretaria</p>
+            <h3>Prateleiras de Certificados</h3>
+            <p class="text-dim">Organizados por área — use o filtro para ordenar ou isolar um tipo</p>
           </div>
 
-          <div class="search-field">
-            <i class="ph ph-magnifying-glass"></i>
-            <input type="search" id="search-input" placeholder="Buscar certificado..." aria-label="Buscar certificado" />
+          <div class="cluster">
+            <div class="search-field">
+              <i class="ph ph-magnifying-glass"></i>
+              <input type="search" id="search-input" placeholder="Buscar certificado..." aria-label="Buscar certificado" />
+            </div>
+
+            <!-- BOTÃO DE FILTRO COM SETINHA -->
+            <div class="dropdown-wrap" id="vault-filter-dropdown">
+              <button type="button" id="btn-vault-filter" class="btn btn--ghost btn--compact" aria-expanded="false">
+                <i class="ph-bold ph-funnel"></i>
+                <span id="vault-filter-badge">Filtrar</span>
+                <i class="ph-bold ph-caret-down dropdown-caret"></i>
+              </button>
+
+              <div class="dropdown-menu dropdown-menu--filter glass-card" id="vault-filter-menu" hidden>
+                <div class="filter-group">
+                  <span class="filter-group__title">Mostrar Tipo</span>
+                  <div class="filter-options">
+                    <button type="button" class="filter-chip active" data-filter-type="all">Tudo</button>
+                    <button type="button" class="filter-chip" data-filter-type="complementares">Complementares</button>
+                    <button type="button" class="filter-chip" data-filter-type="extensao">Extensão</button>
+                    <button type="button" class="filter-chip" data-filter-type="pesquisa">Pesquisa</button>
+                    <button type="button" class="filter-chip" data-filter-type="monitoria">Monitoria</button>
+                  </div>
+                </div>
+
+                <div class="filter-group">
+                  <span class="filter-group__title">Ordenar por</span>
+                  <div class="filter-options">
+                    <button type="button" class="filter-chip active" data-filter-sort="newest">Últimos (Recentes)</button>
+                    <button type="button" class="filter-chip" data-filter-sort="oldest">Primeiros (Antigos)</button>
+                    <button type="button" class="filter-chip" data-filter-sort="alpha">Ordem Alfabética (A–Z)</button>
+                    <button type="button" class="filter-chip" data-filter-sort="hours">Maior Carga Horária</button>
+                    <button type="button" class="filter-chip" data-filter-sort="size">Tamanho do Arquivo</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div id="vault-grid" class="vault-grid" role="list"></div>
+        <!-- CONTAINER DAS PRATELEIRAS -->
+        <div id="vault-shelves" class="vault-shelves stack" role="region" aria-label="Prateleiras de certificados"></div>
       </section>
 
     </main>
@@ -186,7 +264,6 @@
          ==================================================================== -->
     <section id="tab-faq" class="faq-tab-layout center" hidden>
       
-      <!-- COLUNA ESQUERDA DA ABA FAQ: DÚVIDAS FREQUENTES -->
       <div class="glass-card widget stack">
         <div class="brand-pill" style="align-self: flex-start;">
           <span class="status-dot"></span>
@@ -196,10 +273,9 @@
 
         <div>
           <h3>Perguntas Frequentes</h3>
-          <p class="text-dim">Respostas rápidas sobre envio de fotos, limites e relatório da faculdade</p>
+          <p class="text-dim">Respostas rápidas sobre envio de fotos, limites, prateleiras e relatório</p>
         </div>
 
-        <!-- Banner de Dica do Print -->
         <div class="faq-tip-banner">
           <div class="faq-tip-banner__icon">
             <i class="ph-fill ph-camera"></i>
@@ -207,12 +283,11 @@
           <div>
             <strong>Dica de Ouro: Tire um Print do Certificado!</strong>
             <p>
-              Se o seu certificado estiver em um PDF pesado, abra o arquivo no celular ou no PC e <strong>tire um print (captura de tela)</strong>. O print fica super leve, salva instantaneamente e garante que a imagem do certificado saia estampada nas folhas finais do seu <strong>Relatório em PDF</strong>!
+              Se o seu certificado estiver em um PDF pesado, abra o arquivo no celular ou no PC e <strong>tire um print (captura de tela)</strong>. O print fica super leve, salva instantaneamente e garante que a imagem saia estampada nas folhas finais do seu <strong>Relatório em PDF</strong>!
             </p>
           </div>
         </div>
 
-        <!-- Acordeão de Dúvidas -->
         <div class="faq-list stack">
           <details class="faq-item" open>
             <summary class="faq-item__summary">
@@ -221,14 +296,26 @@
             </summary>
             <div class="faq-item__body">
               <p>
-                Para <strong>imagens, fotos e prints (JPG, PNG, WebP)</strong>, o sistema comprime automaticamente fotos grandes (até 5 MB ou 10 MB) deixando-as leves sem perder a leitura. Para arquivos em <strong>PDF puro</strong>, o limite é de <strong>700 KB</strong> — por isso recomendamos tirar print do certificado e enviar como imagem!
+                Para <strong>imagens, fotos e prints (JPG, PNG, WebP)</strong>, o sistema comprime automaticamente fotos grandes deixando-as leves sem perder a leitura. Para <strong>PDF puro</strong>, o limite é de <strong>700 KB</strong> — por isso recomendamos tirar print do certificado e enviar como imagem.
               </p>
             </div>
           </details>
 
           <details class="faq-item">
             <summary class="faq-item__summary">
-              <span>Se eu perder meu celular ou formatar o PC, perco meus certificados?</span>
+              <span>Como configuro as horas de Extensão, Pesquisa, Monitoria e Complementares?</span>
+              <i class="ph-bold ph-caret-down faq-item__icon"></i>
+            </summary>
+            <div class="faq-item__body">
+              <p>
+                No painel principal, clique no botão <strong>Configurações de Horas por Área</strong> logo abaixo do gráfico. Coloque a meta que seu curso exige para cada pilar (se o seu curso não exige horas em alguma área, basta deixar <strong>0</strong>).
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-item__summary">
+              <span>Se eu perder meu celular ou trocar de PC, perco meus certificados?</span>
               <i class="ph-bold ph-caret-down faq-item__icon"></i>
             </summary>
             <div class="faq-item__body">
@@ -240,31 +327,18 @@
 
           <details class="faq-item">
             <summary class="faq-item__summary">
-              <span>Como funciona o botão "Baixar Relatório PDF"?</span>
+              <span>Como funciona o botão "Relatório PDF"?</span>
               <i class="ph-bold ph-caret-down faq-item__icon"></i>
             </summary>
             <div class="faq-item__body">
               <p>
-                Ele gera automaticamente um documento A4 com cabeçalho acadêmico, quadro de progresso da cota, tabela somada de todos os seus certificados e páginas de anexo com as fotos de cada comprovante prontas para entregar na secretaria.
-              </p>
-            </div>
-          </details>
-
-          <details class="faq-item">
-            <summary class="faq-item__summary">
-              <span>Como altero a meta de horas exigida pelo meu curso?</span>
-              <i class="ph-bold ph-caret-down faq-item__icon"></i>
-            </summary>
-            <div class="faq-item__body">
-              <p>
-                Clique no botão <strong>Meta: 200h</strong> no topo da página, digite a carga horária complementar pedida pelo seu curso e clique em Salvar. O gráfico recalcula a porcentagem na mesma hora.
+                Ele gera automaticamente um documento A4 com cabeçalho acadêmico, resumo por área, tabela somada de todos os seus certificados e páginas de anexo com as fotos de cada comprovante prontas para entregar na secretaria.
               </p>
             </div>
           </details>
         </div>
       </div>
 
-      <!-- COLUNA DIREITA DA ABA FAQ: FORMULÁRIO DE BUGS E DICAS -->
       <div class="glass-card widget stack" style="align-self: start;">
         <div class="brand-pill" style="align-self: flex-start;">
           <i class="ph-fill ph-bug"></i>
@@ -297,10 +371,10 @@
             <label for="feedback-area" class="field__label">Sobre qual parte do site?</label>
             <select id="feedback-area" class="field__input">
               <option value="Geral / Ideia Nova">Geral / Nova Funcionalidade</option>
+              <option value="Gráfico e Áreas">Gráfico e Metas por Área</option>
+              <option value="Prateleiras e Filtros">Prateleiras e Filtros</option>
               <option value="Upload de Certificado">Envio de Foto / Certificado</option>
-              <option value="Gráfico e Soma de Horas">Gráfico e Soma de Horas</option>
               <option value="Relatório PDF">Geração de Relatório PDF</option>
-              <option value="Login / Cadastro">Login / Cadastro</option>
             </select>
           </div>
 
@@ -339,28 +413,111 @@
     </footer>
   </div>
 
-  <!-- MODAL PARA EDITAR META E CURSO -->
+  <!-- MODAL DE CONFIGURAÇÕES: HORAS EXIGIDAS POR ÁREA DO CURSO -->
   <dialog id="quota-modal" class="modal glass-card">
     <form id="quota-form" method="dialog" class="stack">
       <div class="panel-header cluster">
-        <h3>Editar Meta da Faculdade</h3>
+        <div class="cluster">
+          <i class="ph-duotone ph-gear-six text-cyan" style="font-size: 22px;"></i>
+          <h3>Configurações de Horas</h3>
+        </div>
         <button type="button" id="btn-close-modal" class="btn btn--icon" aria-label="Fechar">
           <i class="ph ph-x"></i>
         </button>
       </div>
+
+      <p class="text-dim">
+        Defina quantas horas o seu curso exige em cada área. Deixe <strong>0</strong> nas áreas que não forem obrigatórias para você.
+      </p>
 
       <div class="field">
         <label for="input-course" class="field__label">Curso / Faculdade</label>
         <input type="text" id="input-course" class="field__input" required />
       </div>
 
-      <div class="field">
-        <label for="input-quota" class="field__label">Total de Horas Exigidas</label>
-        <input type="number" id="input-quota" class="field__input mono-text" min="10" max="5000" required />
+      <div class="quota-areas-grid">
+        <div class="field">
+          <label for="quota-complementares" class="field__label">
+            <span class="dot dot--complementares"></span> Complementares (h)
+          </label>
+          <input type="number" id="quota-complementares" class="field__input mono-text" min="0" max="2000" required />
+        </div>
+
+        <div class="field">
+          <label for="quota-extensao" class="field__label">
+            <span class="dot dot--extensao"></span> Extensão (h)
+          </label>
+          <input type="number" id="quota-extensao" class="field__input mono-text" min="0" max="2000" required />
+        </div>
+
+        <div class="field">
+          <label for="quota-pesquisa" class="field__label">
+            <span class="dot dot--pesquisa"></span> Pesquisa (h)
+          </label>
+          <input type="number" id="quota-pesquisa" class="field__input mono-text" min="0" max="2000" required />
+        </div>
+
+        <div class="field">
+          <label for="quota-monitoria" class="field__label">
+            <span class="dot dot--monitoria"></span> Monitoria (h)
+          </label>
+          <input type="number" id="quota-monitoria" class="field__input mono-text" min="0" max="2000" required />
+        </div>
       </div>
 
       <div class="cluster modal-actions">
-        <button type="submit" class="btn btn--primary">Salvar Alterações</button>
+        <button type="submit" class="btn btn--primary" style="width: 100%;">Salvar Metas</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL PARA EDITAR CERTIFICADO SALVO -->
+  <dialog id="edit-cert-modal" class="modal glass-card">
+    <form id="edit-cert-form" method="dialog" class="stack">
+      <div class="panel-header cluster">
+        <div class="cluster">
+          <i class="ph-duotone ph-pencil-simple text-cyan" style="font-size: 22px;"></i>
+          <h3>Editar Certificado</h3>
+        </div>
+        <button type="button" id="btn-close-edit-cert" class="btn btn--icon" aria-label="Fechar">
+          <i class="ph ph-x"></i>
+        </button>
+      </div>
+
+      <input type="hidden" id="edit-cert-id" />
+
+      <div class="field">
+        <label for="edit-cert-name" class="field__label">Nome do Evento, Projeto ou Curso</label>
+        <input type="text" id="edit-cert-name" class="field__input" required />
+      </div>
+
+      <div class="form-row">
+        <div class="field">
+          <label for="edit-cert-category" class="field__label">Tipo / Área Acadêmica</label>
+          <select id="edit-cert-category" class="field__input">
+            <option value="Complementares">Horas Complementares</option>
+            <option value="Extensão">Projetos de Extensão</option>
+            <option value="Pesquisa">Projetos de Pesquisa</option>
+            <option value="Monitoria">Monitoria</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="edit-cert-hours" class="field__label">Horas</label>
+          <input type="number" id="edit-cert-hours" class="field__input mono-text" min="1" max="1000" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="edit-cert-file" class="field__label">Trocar Imagem (Opcional — deixe vazio para manter)</label>
+        <input type="file" id="edit-cert-file" accept="image/*,.pdf" class="field__input" />
+      </div>
+
+      <div class="cluster modal-actions">
+        <button type="submit" id="btn-save-edit-cert" class="btn btn--primary" style="width: 100%;">
+          <i class="ph-bold ph-check"></i>
+          <span id="btn-save-edit-text">Salvar Alterações</span>
+        </button>
       </div>
     </form>
   </dialog>
@@ -453,56 +610,7 @@
       <div id="admin-feedback-list" class="admin-ticket-list stack"></div>
     </div>
   </dialog>
-<!-- MODAL PARA EDITAR CERTIFICADO SALVO -->
-  <dialog id="edit-cert-modal" class="modal glass-card">
-    <form id="edit-cert-form" method="dialog" class="stack">
-      <div class="panel-header cluster">
-        <div class="cluster">
-          <i class="ph-duotone ph-pencil-simple text-cyan" style="font-size: 22px;"></i>
-          <h3>Editar Certificado</h3>
-        </div>
-        <button type="button" id="btn-close-edit-cert" class="btn btn--icon" aria-label="Fechar">
-          <i class="ph ph-x"></i>
-        </button>
-      </div>
 
-      <input type="hidden" id="edit-cert-id" />
-
-      <div class="field">
-        <label for="edit-cert-name" class="field__label">Nome do Evento ou Curso</label>
-        <input type="text" id="edit-cert-name" class="field__input" required />
-      </div>
-
-      <div class="form-row">
-        <div class="field">
-          <label for="edit-cert-category" class="field__label">Categoria</label>
-          <select id="edit-cert-category" class="field__input">
-            <option value="Ensino">Ensino / Curso</option>
-            <option value="Extensão">Extensão / Evento</option>
-            <option value="Pesquisa">Pesquisa / Iniciação</option>
-            <option value="Monitoria">Monitoria / Estágio</option>
-          </select>
-        </div>
-
-        <div class="field">
-          <label for="edit-cert-hours" class="field__label">Horas</label>
-          <input type="number" id="edit-cert-hours" class="field__input mono-text" min="1" max="1000" required />
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="edit-cert-file" class="field__label">Trocar Imagem (Opcional — deixe vazio para manter a atual)</label>
-        <input type="file" id="edit-cert-file" accept="image/*,.pdf" class="field__input" />
-      </div>
-
-      <div class="cluster modal-actions">
-        <button type="submit" id="btn-save-edit-cert" class="btn btn--primary" style="width: 100%;">
-          <i class="ph-bold ph-check"></i>
-          <span id="btn-save-edit-text">Salvar Alterações</span>
-        </button>
-      </div>
-    </form>
-  </dialog>
   <script type="module" src="app.js"></script>
 </body>
 </html>

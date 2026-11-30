@@ -1,6 +1,14 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+  <!-- PWA / Tela cheia no Android e iOS -->
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#060913" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Chronos" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Criar Conta | Chronos Acadêmico</title>
@@ -20,9 +28,9 @@
         <span>CADASTRO RÁPIDO</span>
       </div>
 
-      <h1 class="balance">Configure a meta da sua faculdade.</h1>
+      <h1 class="balance">Crie seu cofre acadêmico.</h1>
       <p class="pretty">
-        Informe seu curso e quantas horas complementares sua faculdade exige para se formar.
+        Informe seu curso para começar. As metas de horas de cada área (Complementares, Extensão, Pesquisa e Monitoria) você configura direto no painel.
       </p>
 
       <div id="auth-alert" class="alert-box" hidden></div>
@@ -31,11 +39,6 @@
         <div class="field">
           <label for="reg-course" class="field__label">Seu Curso e Faculdade</label>
           <input type="text" id="reg-course" class="field__input" placeholder="Ex: Administração - UFSJ" required />
-        </div>
-
-        <div class="field">
-          <label for="reg-quota" class="field__label">Cota de Horas Exigida pela Faculdade</label>
-          <input type="number" id="reg-quota" class="field__input mono-text" min="10" max="5000" value="200" required />
         </div>
 
         <button type="submit" class="btn btn--google" style="margin-top: 8px;">

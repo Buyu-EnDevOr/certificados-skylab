@@ -16,7 +16,89 @@ const isFirebaseReady = Boolean(firebaseConfig.apiKey && firebaseConfig.projectI
 
 /**
  * ============================================================================
- * 2. COMPRESSOR AUTOMÁTICO DE IMAGEM
+ * 2. MAPA DAS 4 ÁREAS ACADÊMICAS (CORES, LABELS E COMPATIBILIDADE)
+ * ============================================================================
+ */
+const AREAS = {
+  complementares: {
+    key: "complementares",
+    label: "Horas Complementares",
+    short: "Complementares",
+    categoryValue: "Complementares",
+    color: "#06b6d4",
+    badgeClass: "",
+    dotClass: "dot--complementares"
+  },
+  extensao: {
+    key: "extensao",
+    label: "Projetos de Extensão",
+    short: "Extensão",
+    categoryValue: "Extensão",
+    color: "#8b5cf6",
+    badgeClass: "badge--extensao",
+    dotClass: "dot--extensao"
+  },
+  pesquisa: {
+    key: "pesquisa",
+    label: "Projetos de Pesquisa",
+    short: "Pesquisa",
+    categoryValue: "Pesquisa",
+    color: "#34d399",
+    badgeClass: "badge--pesquisa",
+    dotClass: "dot--pesquisa"
+  },
+  monitoria: {
+    key: "monitoria",
+    label: "Monitoria",
+    short: "Monitoria",
+    categoryValue: "Monitoria",
+    color: "#fbbf24",
+    badgeClass: "badge--monitoria",
+    dotClass: "dot--monitoria"
+  }
+};
+
+const AREA_KEYS = ["complementares", "extensao", "pesquisa", "monitoria"];
+
+// Converte categorias antigas ("Ensino", "Estágio/Monitoria", etc.) sem perder nada
+function normalizeAreaKey(categoryStr) {
+  const clean = String(categoryStr || "").toLowerCase();
+  if (clean.includes("extens")) return "extensao";
+  if (clean.includes("pesquis")) return "pesquisa";
+  if (clean.includes("monitor") || clean.includes("estág") || clean.includes("estag")) return "monitoria";
+  return "complementares";
+}
+
+// Importa automaticamente a cota antiga para "complementares"
+function normalizeUserQuotas(profile) {
+  if (profile.quotas && typeof profile.quotas === "object") {
+    return {
+      complementares: Number(profile.quotas.complementares) || 0,
+      extensao: Number(profile.quotas.extensao) || 0,
+      pesquisa: Number(profile.quotas.pesquisa) || 0,
+      monitoria: Number(profile.quotas.monitoria) || 0
+    };
+  }
+  return {
+    complementares: Number(profile.quota) || 200,
+    extensao: 0,
+    pesquisa: 0,
+    monitoria: 0
+  };
+}
+
+function getTotalQuota(quotas) {
+  return AREA_KEYS.reduce((sum, key) => sum + (Number(quotas[key]) || 0), 0);
+}
+
+function estimateSizeKB(dataUrl) {
+  if (!dataUrl) return 0;
+  return Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+}
+
+/**
+ * ============================================================================
+ * 3. COMPRESSOR AUTOMÁTICO DE IMAGEM
  * ============================================================================
  */
 async function compressFileToDataUrl(file) {
@@ -54,8 +136,7 @@ async function compressFileToDataUrl(file) {
       const ctx = canvas.getContext("2d");
       ctx.drawImage(img, 0, 0, width, height);
 
-      const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.78);
-      resolve(compressedDataUrl);
+      resolve(canvas.toDataURL("image/jpeg", 0.78));
     };
 
     img.onerror = () => {
@@ -69,7 +150,7 @@ async function compressFileToDataUrl(file) {
 
 /**
  * ============================================================================
- * 3. CRIPTOGRAFIA CLIENT-SIDE (AES-GCM 256)
+ * 4. CRIPTOGRAFIA CLIENT-SIDE (AES-GCM 256)
  * ============================================================================
  */
 async function deriveUserKey(uid) {
@@ -122,7 +203,7 @@ async function decryptMeta(uid, cipherMeta, ivBase64) {
 
 /**
  * ============================================================================
- * 4. CACHE LOCAL INDEXEDDB
+ * 5. CACHE LOCAL INDEXEDDB
  * ============================================================================
  */
 const DB_NAME = "ChronosZeroFrictionDB";
@@ -177,7 +258,7 @@ async function deleteLocalCert(id) {
 
 /**
  * ============================================================================
- * 5. GERADOR DE RELATÓRIO COMPLETO EM PDF
+ * 6. GERADOR DE RELATÓRIO COMPLETO EM PDF (COM RESUMO DAS 4 ÁREAS)
  * ============================================================================
  */
 async function generateCompletePdfReport(profile, certificates) {
@@ -194,10 +275,14 @@ async function generateCompletePdfReport(profile, certificates) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-  const quota = Number(profile.quota) || 200;
-  const totalDone = certificates.reduce((sum, c) => sum + Number(c.hours), 0);
-  const remaining = Math.max(quota - totalDone, 0);
-  const percent = quota > 0 ? Math.min(Math.round((totalDone / quota) * 100), 100) : 0;
+  const quotas = normalizeUserQuotas(profile);
+  const doneByArea = { complementares: 0, extensao: 0, pesquisa: 0, monitoria: 0 };
+  certificates.forEach((c) => {
+    doneByArea[normalizeAreaKey(c.category)] += Number(c.hours) || 0;
+  });
+
+  const totalQuota = getTotalQuota(quotas);
+  const totalDone = AREA_KEYS.reduce((s, k) => s + doneByArea[k], 0);
   const emissionDate = new Date().toLocaleDateString("pt-BR");
 
   doc.setFillColor(15, 23, 42);
@@ -210,40 +295,36 @@ async function generateCompletePdfReport(profile, certificates) {
 
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(16);
-  doc.text("Relatório de Horas Complementares", 14, 24);
+  doc.text("Relatório Geral de Atividades Acadêmicas", 14, 24);
 
   doc.setTextColor(148, 163, 184);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.text(`Curso: ${profile.course || "Graduação"}  |  Estudante: ${profile.email}  |  Emissão: ${emissionDate}`, 14, 33);
 
+  // Quadro das 4 Áreas
   doc.setFillColor(241, 245, 249);
   doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(14, 48, 182, 24, 3, 3, "FD");
+  doc.roundedRect(14, 46, 182, 26, 3, 3, "FD");
 
-  doc.setTextColor(71, 85, 105);
-  doc.setFontSize(9);
-  doc.text("COTA EXIGIDA", 22, 56);
-  doc.text("HORAS COMPUTADAS", 72, 56);
-  doc.text("HORAS RESTANTES", 126, 56);
-  doc.text("PROGRESSO", 170, 56);
+  const colPositions = [20, 66, 112, 158];
+  AREA_KEYS.forEach((key, idx) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(AREAS[key].short.toUpperCase(), colPositions[idx], 54);
 
-  doc.setTextColor(15, 23, 42);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text(`${quota}h`, 22, 65);
-  doc.setTextColor(8, 145, 178);
-  doc.text(`${totalDone}h`, 72, 65);
-  doc.setTextColor(remaining === 0 ? 16 : 217, remaining === 0 ? 185 : 119, remaining === 0 ? 129 : 6);
-  doc.text(`${remaining}h`, 126, 65);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`${percent}%`, 170, 65);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${doneByArea[key]}h / ${quotas[key]}h`, colPositions[idx], 64);
+  });
 
   let y = 84;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
   doc.setTextColor(15, 23, 42);
-  doc.text("1. Quadro Detalhado de Atividades e Certificados", 14, y);
+  doc.text("1. Quadro Detalhado de Certificados por Área", 14, y);
   y += 6;
 
   doc.setFillColor(30, 41, 59);
@@ -251,8 +332,8 @@ async function generateCompletePdfReport(profile, certificates) {
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(9);
   doc.text("Nº", 18, y + 5.5);
-  doc.text("ATIVIDADE / EVENTO", 32, y + 5.5);
-  doc.text("CATEGORIA", 132, y + 5.5);
+  doc.text("ATIVIDADE / PROJETO", 32, y + 5.5);
+  doc.text("ÁREA", 128, y + 5.5);
   doc.text("DATA", 162, y + 5.5);
   doc.text("HORAS", 182, y + 5.5);
   y += 8;
@@ -269,14 +350,15 @@ async function generateCompletePdfReport(profile, certificates) {
       doc.rect(14, y, 182, 8, "F");
     }
 
+    const areaInfo = AREAS[normalizeAreaKey(cert.category)];
     const numStr = String(index + 1).padStart(2, "0");
-    const titleStr = cert.name.length > 52 ? cert.name.slice(0, 49) + "..." : cert.name;
+    const titleStr = cert.name.length > 48 ? cert.name.slice(0, 45) + "..." : cert.name;
     const dateStr = new Date(cert.createdAt).toLocaleDateString("pt-BR");
 
     doc.setTextColor(15, 23, 42);
     doc.text(`#${numStr}`, 18, y + 5.5);
     doc.text(titleStr, 32, y + 5.5);
-    doc.text(String(cert.category), 132, y + 5.5);
+    doc.text(areaInfo.short, 128, y + 5.5);
     doc.text(dateStr, 162, y + 5.5);
 
     doc.setFont("helvetica", "bold");
@@ -291,12 +373,13 @@ async function generateCompletePdfReport(profile, certificates) {
   doc.setFont("helvetica", "bold");
   doc.setTextColor(15, 23, 42);
   doc.text("TOTAL GERAL COMPUTADO", 18, y + 6);
-  doc.text(`${totalDone}h / ${quota}h`, 175, y + 6);
+  doc.text(`${totalDone}h / ${totalQuota}h`, 172, y + 6);
 
   for (let i = 0; i < certificates.length; i++) {
     const cert = certificates[i];
     if (!cert.fileData || !cert.fileData.startsWith("data:image")) continue;
 
+    const areaInfo = AREAS[normalizeAreaKey(cert.category)];
     doc.addPage();
 
     doc.setFillColor(15, 23, 42);
@@ -305,7 +388,7 @@ async function generateCompletePdfReport(profile, certificates) {
     doc.setTextColor(6, 182, 212);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
-    doc.text(`COMPROVANTE ANEXO #${String(i + 1).padStart(2, "0")}`, 14, 10);
+    doc.text(`COMPROVANTE ANEXO #${String(i + 1).padStart(2, "0")} — ${areaInfo.label.toUpperCase()}`, 14, 10);
 
     doc.setTextColor(255, 255, 255);
     doc.setFontSize(13);
@@ -315,7 +398,7 @@ async function generateCompletePdfReport(profile, certificates) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
     doc.setTextColor(71, 85, 105);
-    doc.text(`Categoria: ${cert.category}   |   Carga Horária Validada: +${cert.hours} horas`, 14, 35);
+    doc.text(`Área: ${areaInfo.label}   |   Carga Horária Validada: +${cert.hours} horas`, 14, 35);
 
     try {
       const dims = await getImageDimensions(cert.fileData);
@@ -335,7 +418,7 @@ async function generateCompletePdfReport(profile, certificates) {
   }
 
   const safeCourse = (profile.course || "Faculdade").replace(/[^a-zA-Z0-9_-]/g, "_");
-  doc.save(`Relatorio_Horas_Complementares_${safeCourse}.pdf`);
+  doc.save(`Relatorio_Academico_${safeCourse}.pdf`);
 }
 
 function getImageDimensions(dataUrl) {
@@ -349,7 +432,7 @@ function getImageDimensions(dataUrl) {
 
 /**
  * ============================================================================
- * 6. FIREBASE AUTH + FIRESTORE
+ * 7. FIREBASE AUTH + FIRESTORE
  * ============================================================================
  */
 let fbApp = null;
@@ -385,17 +468,22 @@ async function authenticateWithGoogle(registrationMeta = null) {
     name: user.displayName || "Estudante",
     email: user.email,
     course: registrationMeta?.course || "Graduação",
-    quota: Number(registrationMeta?.quota || 200),
+    quota: 200,
+    quotas: { complementares: 200, extensao: 0, pesquisa: 0, monitoria: 0 },
     termsAccepted: false,
     updatedAt: Date.now()
   };
 
   if (snap.exists() && !registrationMeta) {
-    profile = { ...profile, ...snap.data(), email: user.email };
+    const cloudData = snap.data();
+    profile = { ...profile, ...cloudData, email: user.email };
+    // Garante importação da cota antiga para o novo formato por áreas
+    profile.quotas = normalizeUserQuotas(profile);
   } else {
     await setDoc(userRef, {
       course: profile.course,
-      quota: profile.quota,
+      quota: Math.min(Math.max(getTotalQuota(profile.quotas), 10), 5000),
+      quotas: profile.quotas,
       termsAccepted: Boolean(profile.termsAccepted),
       updatedAt: Date.now()
     }, { merge: true });
@@ -407,7 +495,7 @@ async function authenticateWithGoogle(registrationMeta = null) {
 
 /**
  * ============================================================================
- * 7. ROTEAMENTO DE PÁGINAS
+ * 8. ROTEAMENTO DE PÁGINAS
  * ============================================================================
  */
 const currentPage = document.body.dataset.page;
@@ -434,11 +522,10 @@ if (currentPage === "register") {
   regForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const course = document.getElementById("reg-course").value.trim();
-    const quota = Number(document.getElementById("reg-quota").value);
 
     try {
       alertBox.hidden = true;
-      await authenticateWithGoogle({ course, quota });
+      await authenticateWithGoogle({ course });
     } catch (err) {
       alertBox.hidden = false;
       alertBox.textContent = `Erro ao cadastrar (${err.code || "Auth"}): verifique os domínios autorizados no Firebase.`;
@@ -452,7 +539,7 @@ if (currentPage === "dashboard") {
 
 /**
  * ============================================================================
- * 8. PAINEL PRINCIPAL + ABA EXCLUSIVA FAQ/BUGS + ADMIN (SÓ pedroeliasm08@gmail.com)
+ * 9. PAINEL PRINCIPAL (GRÁFICO MULTICORES, PRATELEIRAS, FILTROS & ADMIN)
  * ============================================================================
  */
 async function initDashboard() {
@@ -461,99 +548,37 @@ async function initDashboard() {
     window.location.href = "login.html";
     return;
   }
-  // Referências do Modal de Edição de Certificado
-  const editCertModal = document.getElementById("edit-cert-modal");
-  const editCertForm = document.getElementById("edit-cert-form");
-  const editCertId = document.getElementById("edit-cert-id");
-  const editCertName = document.getElementById("edit-cert-name");
-  const editCertCategory = document.getElementById("edit-cert-category");
-  const editCertHours = document.getElementById("edit-cert-hours");
-  const editCertFile = document.getElementById("edit-cert-file");
-  const btnCloseEditCert = document.getElementById("btn-close-edit-cert");
-  const btnSaveEditText = document.getElementById("btn-save-edit-text");
 
-  if (btnCloseEditCert && editCertModal) {
-    btnCloseEditCert.addEventListener("click", () => editCertModal.close());
-  }
+  // Importa cota antiga automaticamente para Complementares
+  profile.quotas = normalizeUserQuotas(profile);
 
-  if (editCertForm) {
-    editCertForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const id = editCertId.value;
-      const certIndex = certificates.findIndex((c) => c.id === id);
-      if (certIndex === -1) return;
-
-      const currentCert = certificates[certIndex];
-      const updatedName = editCertName.value.trim();
-      const updatedCategory = editCertCategory.value;
-      const updatedHours = Number(editCertHours.value);
-      const newFile = editCertFile.files[0];
-
-      if (!updatedName || updatedHours <= 0) return;
-
-      try {
-        btnSaveEditText.textContent = "Salvando...";
-
-        let updatedFileData = currentCert.fileData;
-        let updatedFileName = currentCert.fileName;
-
-        // Se o aluno escolheu uma nova imagem, comprime e substitui
-        if (newFile) {
-          updatedFileData = await compressFileToDataUrl(newFile);
-          updatedFileName = newFile.type.startsWith("image/")
-            ? newFile.name.replace(/\.[^.]+$/, "") + ".jpg"
-            : newFile.name;
-        }
-
-        const updatedCert = {
-          ...currentCert,
-          name: updatedName,
-          category: updatedCategory,
-          hours: updatedHours,
-          fileName: updatedFileName,
-          fileData: updatedFileData
-        };
-
-        // 1. Atualiza no IndexedDB e recalcula o gráfico na hora
-        await saveLocalCert(updatedCert);
-        certificates[certIndex] = updatedCert;
-        renderUI();
-        editCertModal.close();
-
-        // 2. Atualiza o documento criptografado no Firestore
-        const { doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
-        const { fbDb } = await initFirebaseModules();
-        const encrypted = await encryptMeta(profile.uid, {
-          name: updatedCert.name,
-          fileName: updatedCert.fileName
-        });
-
-        await setDoc(doc(fbDb, "users", profile.uid, "certificates", updatedCert.id), {
-          cipherMeta: encrypted.cipherMeta,
-          iv: encrypted.iv,
-          fileData: updatedCert.fileData,
-          hours: updatedCert.hours,
-          category: updatedCert.category,
-          createdAt: updatedCert.createdAt
-        });
-      } catch (err) {
-        alert(err.message || "Erro ao atualizar o certificado.");
-      } finally {
-        btnSaveEditText.textContent = "Salvar Alterações";
-      }
-    });
-  }
-
+  // Referências DOM
   const courseTitle = document.getElementById("user-course-title");
   const emailSubtitle = document.getElementById("user-display-email");
-  const headerQuotaVal = document.getElementById("header-quota-val");
-  const ringProgress = document.getElementById("ring-progress");
+  const chartHeading = document.getElementById("chart-heading");
+  const chartFilterLabel = document.getElementById("chart-filter-label");
+  const chartLegend = document.getElementById("chart-legend");
   const chartPercent = document.getElementById("chart-percent");
   const statDone = document.getElementById("stat-done");
   const statLeft = document.getElementById("stat-left");
   const statTotal = document.getElementById("stat-total");
   const statusBadge = document.getElementById("status-badge");
-  const vaultGrid = document.getElementById("vault-grid");
+
+  const segEls = {
+    complementares: document.getElementById("seg-complementares"),
+    extensao: document.getElementById("seg-extensao"),
+    pesquisa: document.getElementById("seg-pesquisa"),
+    monitoria: document.getElementById("seg-monitoria")
+  };
+
+  // Dropdowns (Setinhas)
+  const btnChartMenu = document.getElementById("btn-chart-menu");
+  const chartMenuList = document.getElementById("chart-menu-list");
+  const btnVaultFilter = document.getElementById("btn-vault-filter");
+  const vaultFilterMenu = document.getElementById("vault-filter-menu");
+  const vaultFilterBadge = document.getElementById("vault-filter-badge");
+
+  const vaultShelves = document.getElementById("vault-shelves");
   const searchInput = document.getElementById("search-input");
 
   const certForm = document.getElementById("cert-form");
@@ -573,7 +598,26 @@ async function initDashboard() {
   const previewBody = document.getElementById("preview-body");
   const btnClosePreview = document.getElementById("btn-close-preview");
 
-  // Controle de Abas (Painel de Horas vs Aba Exclusiva FAQ & Bugs/Dicas)
+  // Modal de Edição
+  const editCertModal = document.getElementById("edit-cert-modal");
+  const editCertForm = document.getElementById("edit-cert-form");
+  const editCertId = document.getElementById("edit-cert-id");
+  const editCertName = document.getElementById("edit-cert-name");
+  const editCertCategory = document.getElementById("edit-cert-category");
+  const editCertHours = document.getElementById("edit-cert-hours");
+  const editCertFile = document.getElementById("edit-cert-file");
+  const btnCloseEditCert = document.getElementById("btn-close-edit-cert");
+  const btnSaveEditText = document.getElementById("btn-save-edit-text");
+
+  // Estado da UI
+  const CIRCUMFERENCE = 2 * Math.PI * 92;
+  let certificates = await getLocalCerts(profile.uid);
+  let activeChartView = "all"; // 'all' | 'complementares' | 'extensao' | 'pesquisa' | 'monitoria'
+  let activeFilterType = "all"; // 'all' | area key
+  let activeSort = "newest"; // 'newest' | 'oldest' | 'alpha' | 'hours' | 'size'
+  let searchQuery = "";
+
+  // Controle de Abas (Painel vs FAQ)
   const tabButtons = document.querySelectorAll("[data-tab-btn]");
   const tabPainel = document.getElementById("tab-painel");
   const tabFaq = document.getElementById("tab-faq");
@@ -582,16 +626,94 @@ async function initDashboard() {
     btn.addEventListener("click", () => {
       const targetId = btn.dataset.tabBtn;
       tabButtons.forEach((b) => b.classList.toggle("active", b === btn));
-
-      if (targetId === "tab-faq") {
-        tabPainel.hidden = true;
-        tabFaq.hidden = false;
-      } else {
-        tabPainel.hidden = false;
-        tabFaq.hidden = true;
-      }
+      tabPainel.hidden = targetId !== "tab-painel";
+      tabFaq.hidden = targetId !== "tab-faq";
     });
   });
+
+  // Controle das Setinhas (Menus Suspensos)
+  function toggleDropdown(btn, menu) {
+    const isOpen = !menu.hidden;
+    // Fecha outros menus antes
+    chartMenuList.hidden = true;
+    btnChartMenu.setAttribute("aria-expanded", "false");
+    vaultFilterMenu.hidden = true;
+    btnVaultFilter.setAttribute("aria-expanded", "false");
+
+    if (!isOpen) {
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+    }
+  }
+
+  btnChartMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleDropdown(btnChartMenu, chartMenuList);
+  });
+
+  btnVaultFilter.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleDropdown(btnVaultFilter, vaultFilterMenu);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#chart-dropdown")) {
+      chartMenuList.hidden = true;
+      btnChartMenu.setAttribute("aria-expanded", "false");
+    }
+    if (!e.target.closest("#vault-filter-dropdown")) {
+      vaultFilterMenu.hidden = true;
+      btnVaultFilter.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  chartMenuList.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-chart-view]");
+    if (!item) return;
+    setChartView(item.dataset.chartView);
+    chartMenuList.hidden = true;
+    btnChartMenu.setAttribute("aria-expanded", "false");
+  });
+
+  function setChartView(viewKey) {
+    activeChartView = viewKey;
+    chartMenuList.querySelectorAll("[data-chart-view]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.chartView === viewKey);
+    });
+    renderChart();
+  }
+
+  vaultFilterMenu.addEventListener("click", (e) => {
+    const typeBtn = e.target.closest("[data-filter-type]");
+    const sortBtn = e.target.closest("[data-filter-sort]");
+
+    if (typeBtn) {
+      activeFilterType = typeBtn.dataset.filterType;
+      vaultFilterMenu.querySelectorAll("[data-filter-type]").forEach((b) => {
+        b.classList.toggle("active", b === typeBtn);
+      });
+    }
+
+    if (sortBtn) {
+      activeSort = sortBtn.dataset.filterSort;
+      vaultFilterMenu.querySelectorAll("[data-filter-sort]").forEach((b) => {
+        b.classList.toggle("active", b === sortBtn);
+      });
+    }
+
+    updateFilterBadge();
+    renderShelves();
+  });
+
+  function updateFilterBadge() {
+    const parts = [];
+    if (activeFilterType !== "all") parts.push(AREAS[activeFilterType].short);
+    if (activeSort !== "newest") {
+      const sortLabels = { oldest: "Primeiros", alpha: "A–Z", hours: "+Horas", size: "Tamanho" };
+      parts.push(sortLabels[activeSort]);
+    }
+    vaultFilterBadge.textContent = parts.length > 0 ? parts.join(" • ") : "Filtrar";
+  }
 
   // Modal de Termos Pós-Login
   const legalModal = document.getElementById("legal-modal");
@@ -623,7 +745,8 @@ async function initDashboard() {
         const { fbDb } = await initFirebaseModules();
         await setDoc(doc(fbDb, "users", profile.uid), {
           course: profile.course || "Graduação",
-          quota: Number(profile.quota) || 200,
+          quota: Math.min(Math.max(getTotalQuota(profile.quotas), 10), 5000),
+          quotas: profile.quotas,
           termsAccepted: true,
           termsAcceptedAt: profile.termsAcceptedAt,
           updatedAt: Date.now()
@@ -634,13 +757,19 @@ async function initDashboard() {
     });
   }
 
-  const CIRCUMFERENCE = 2 * Math.PI * 92;
-  let certificates = await getLocalCerts(profile.uid);
-  let searchQuery = "";
-
+  // Sincroniza perfil e certificados da nuvem
   try {
-    const { collection, getDocs } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+    const { doc, getDoc, collection, getDocs } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
     const { fbDb } = await initFirebaseModules();
+
+    const userSnap = await getDoc(doc(fbDb, "users", profile.uid));
+    if (userSnap.exists()) {
+      const cloudProfile = userSnap.data();
+      profile.course = cloudProfile.course || profile.course;
+      profile.quotas = normalizeUserQuotas({ ...profile, ...cloudProfile });
+      localStorage.setItem("chronos_user", JSON.stringify(profile));
+    }
+
     const snap = await getDocs(collection(fbDb, "users", profile.uid, "certificates"));
     const localIds = new Set(certificates.map((c) => c.id));
 
@@ -667,89 +796,254 @@ async function initDashboard() {
     console.warn("Usando cache local:", e);
   }
 
-  function renderUI() {
+  function computeHoursByArea() {
+    const totals = { complementares: 0, extensao: 0, pesquisa: 0, monitoria: 0 };
+    certificates.forEach((cert) => {
+      const key = normalizeAreaKey(cert.category);
+      totals[key] += Number(cert.hours) || 0;
+    });
+    return totals;
+  }
+
+  function renderChart() {
     courseTitle.textContent = profile.course || "Chronos Acadêmico";
     emailSubtitle.textContent = profile.email;
 
-    const quota = Number(profile.quota) || 200;
-    const done = certificates.reduce((sum, c) => sum + Number(c.hours), 0);
-    const left = Math.max(quota - done, 0);
-    const rawPct = quota > 0 ? Math.round((done / quota) * 100) : 0;
-    const clampedPct = Math.min(rawPct, 100);
+    const quotas = profile.quotas;
+    const doneByArea = computeHoursByArea();
 
-    headerQuotaVal.textContent = `${quota}h`;
-    statDone.textContent = `${done}h`;
-    statLeft.textContent = `${left}h`;
-    statTotal.textContent = `${quota}h`;
-    chartPercent.textContent = `${rawPct}%`;
+    // Renderiza a legenda de cores com Xh/Yh (ex: 26h/150h)
+    chartLegend.innerHTML = AREA_KEYS.map((key) => {
+      const area = AREAS[key];
+      const done = doneByArea[key];
+      const goal = quotas[key];
+      const isSelected = activeChartView === key;
+      return `
+        <button type="button" class="legend-pill ${isSelected ? "active" : ""}" style="--pill-color: ${area.color};" data-legend-area="${key}">
+          <span class="legend-pill__top">
+            <span class="dot ${area.dotClass}"></span>
+            <span>${area.short}</span>
+          </span>
+          <span class="legend-pill__val">${done}h / ${goal}h</span>
+        </button>
+      `;
+    }).join("");
 
-    ringProgress.style.strokeDashoffset = CIRCUMFERENCE - (clampedPct / 100) * CIRCUMFERENCE;
+    if (activeChartView === "all") {
+      const totalQuota = getTotalQuota(quotas);
+      const totalDone = AREA_KEYS.reduce((s, k) => s + doneByArea[k], 0);
+      const left = Math.max(totalQuota - totalDone, 0);
+      const rawPct = totalQuota > 0 ? Math.round((totalDone / totalQuota) * 100) : 0;
 
-    if (done >= quota) {
-      statusBadge.textContent = "Cota Concluída!";
-      statusBadge.classList.add("badge--done");
+      chartHeading.textContent = "Visão Geral";
+      chartFilterLabel.textContent = "Tudo";
+      chartPercent.textContent = `${rawPct}%`;
+      statDone.textContent = `${totalDone}h`;
+      statLeft.textContent = `${left}h`;
+      statTotal.textContent = `${totalQuota}h`;
+
+      if (totalQuota > 0 && totalDone >= totalQuota) {
+        statusBadge.textContent = "Meta Concluída!";
+        statusBadge.classList.add("badge--done");
+      } else {
+        statusBadge.textContent = totalQuota > 0 ? `Faltam ${left}h` : "Defina as metas";
+        statusBadge.classList.remove("badge--done");
+      }
+
+      // Desenha os 4 segmentos coloridos em sequência sem sobreposição
+      const denom = Math.max(totalQuota, totalDone, 1);
+      let accumulated = 0;
+
+      AREA_KEYS.forEach((key) => {
+        const seg = segEls[key];
+        const hours = doneByArea[key];
+        const segLen = (hours / denom) * CIRCUMFERENCE;
+
+        seg.style.strokeLinecap = "butt";
+        if (hours > 0) {
+          seg.style.opacity = "1";
+          seg.style.strokeDasharray = `${segLen} ${CIRCUMFERENCE}`;
+          seg.style.strokeDashoffset = `${-accumulated}`;
+          accumulated += segLen;
+        } else {
+          seg.style.opacity = "0";
+          seg.style.strokeDasharray = `0 ${CIRCUMFERENCE}`;
+          seg.style.strokeDashoffset = "0";
+        }
+      });
     } else {
-      statusBadge.textContent = `Faltam ${left}h`;
-      statusBadge.classList.remove("badge--done");
-    }
+      // Gráfico focado em apenas 1 área
+      const area = AREAS[activeChartView];
+      const done = doneByArea[activeChartView];
+      const goal = quotas[activeChartView];
+      const left = Math.max(goal - done, 0);
+      const rawPct = goal > 0 ? Math.round((done / goal) * 100) : (done > 0 ? 100 : 0);
+      const clampedPct = Math.min(rawPct, 100);
 
-    const filtered = certificates.filter(
-      (c) =>
+      chartHeading.textContent = area.label;
+      chartFilterLabel.textContent = area.short;
+      chartPercent.textContent = `${rawPct}%`;
+      statDone.textContent = `${done}h`;
+      statLeft.textContent = `${left}h`;
+      statTotal.textContent = `${goal}h`;
+
+      if (goal > 0 && done >= goal) {
+        statusBadge.textContent = "Área Concluída!";
+        statusBadge.classList.add("badge--done");
+      } else if (goal === 0) {
+        statusBadge.textContent = "Sem meta definida";
+        statusBadge.classList.remove("badge--done");
+      } else {
+        statusBadge.textContent = `Faltam ${left}h`;
+        statusBadge.classList.remove("badge--done");
+      }
+
+      AREA_KEYS.forEach((key) => {
+        const seg = segEls[key];
+        if (key === activeChartView && clampedPct > 0) {
+          const segLen = (clampedPct / 100) * CIRCUMFERENCE;
+          seg.style.opacity = "1";
+          seg.style.strokeLinecap = "round";
+          seg.style.strokeDashoffset = "0";
+          seg.style.strokeDasharray = `${segLen} ${CIRCUMFERENCE}`;
+        } else {
+          seg.style.opacity = "0";
+          seg.style.strokeDasharray = `0 ${CIRCUMFERENCE}`;
+          seg.style.strokeDashoffset = "0";
+        }
+      });
+    }
+  }
+
+  // Clicar na legenda colorida também alterna o gráfico
+  chartLegend.addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-legend-area]");
+    if (!pill) return;
+    const areaKey = pill.dataset.legendArea;
+    setChartView(activeChartView === areaKey ? "all" : areaKey);
+  });
+
+  function sortCertificates(list) {
+    const copy = [...list];
+    switch (activeSort) {
+      case "oldest":
+        return copy.sort((a, b) => a.createdAt - b.createdAt);
+      case "alpha":
+        return copy.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      case "hours":
+        return copy.sort((a, b) => Number(b.hours) - Number(a.hours));
+      case "size":
+        return copy.sort((a, b) => estimateSizeKB(b.fileData) - estimateSizeKB(a.fileData));
+      case "newest":
+      default:
+        return copy.sort((a, b) => b.createdAt - a.createdAt);
+    }
+  }
+
+  function renderCertCard(cert) {
+    const area = AREAS[normalizeAreaKey(cert.category)];
+    const sizeKB = estimateSizeKB(cert.fileData);
+    const isImage = cert.fileData && cert.fileData.startsWith("data:image");
+    const thumbHtml = isImage
+      ? `<img src="${cert.fileData}" alt="${escapeHtml(cert.name)}" class="cert-thumb" data-action="preview" data-id="${cert.id}" />`
+      : `<div class="cert-thumb centered text-dim" data-action="preview" data-id="${cert.id}"><i class="ph ph-file-pdf" style="font-size: 42px;"></i></div>`;
+
+    return `
+      <article class="cert-item" role="listitem">
+        <div>
+          ${thumbHtml}
+          <div class="cert-item__meta" style="margin-top: 12px;">
+            <span class="badge ${area.badgeClass}">${area.short}</span>
+            <strong class="mono-text" style="color: ${area.color};">+${Number(cert.hours)}h</strong>
+          </div>
+          <h4 class="cert-item__title">${escapeHtml(cert.name)}</h4>
+          <p class="cert-item__sub">${sizeKB} KB • ${new Date(cert.createdAt).toLocaleDateString("pt-BR")}</p>
+        </div>
+
+        <div class="cert-item__actions">
+          <button type="button" class="btn btn--ghost" style="flex: 1;" data-action="preview" data-id="${cert.id}">
+            <i class="ph ph-eye"></i>
+            <span>Ver</span>
+          </button>
+          <button type="button" class="btn btn--ghost" style="flex: 1;" data-action="download" data-id="${cert.id}">
+            <i class="ph-bold ph-download-simple"></i>
+            <span>Baixar</span>
+          </button>
+          <button type="button" class="btn btn--icon" data-action="edit" data-id="${cert.id}" title="Editar certificado" aria-label="Editar">
+            <i class="ph ph-pencil-simple"></i>
+          </button>
+          <button type="button" class="btn btn--icon" data-action="delete" data-id="${cert.id}" title="Excluir" aria-label="Excluir">
+            <i class="ph ph-trash"></i>
+          </button>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderShelves() {
+    const filtered = certificates.filter((c) => {
+      const areaKey = normalizeAreaKey(c.category);
+      const matchesType = activeFilterType === "all" || areaKey === activeFilterType;
+      const matchesSearch =
+        !searchQuery ||
         c.name.toLowerCase().includes(searchQuery) ||
-        c.category.toLowerCase().includes(searchQuery)
-    );
+        AREAS[areaKey].label.toLowerCase().includes(searchQuery);
+      return matchesType && matchesSearch;
+    });
 
     if (filtered.length === 0) {
-      vaultGrid.innerHTML = `
-        <div class="text-dim" style="grid-column: 1 / -1; text-align: center; padding: 32px;">
-          Nenhum certificado salvo ainda. Envie a foto do seu primeiro certificado acima!
+      vaultShelves.innerHTML = `
+        <div class="text-dim" style="text-align: center; padding: 36px 16px;">
+          Nenhum certificado encontrado para este filtro. Adicione um comprovante acima!
         </div>
       `;
       return;
     }
 
-    vaultGrid.innerHTML = filtered
-      .map((cert) => {
-        const isImage = cert.fileData && cert.fileData.startsWith("data:image");
-        const thumbHtml = isImage
-          ? `<img src="${cert.fileData}" alt="${escapeHtml(cert.name)}" class="cert-thumb" data-action="preview" data-id="${cert.id}" />`
-          : `<div class="cert-thumb centered text-dim" data-action="preview" data-id="${cert.id}"><i class="ph ph-file-pdf" style="font-size: 42px;"></i></div>`;
+    const shelvesToRender = activeFilterType === "all" ? AREA_KEYS : [activeFilterType];
+
+    const html = shelvesToRender
+      .map((areaKey) => {
+        const items = sortCertificates(
+          filtered.filter((c) => normalizeAreaKey(c.category) === areaKey)
+        );
+        if (items.length === 0) return "";
+
+        const area = AREAS[areaKey];
+        const shelfHours = items.reduce((sum, c) => sum + Number(c.hours), 0);
+        const shelfGoal = profile.quotas[areaKey] || 0;
 
         return `
-        <article class="cert-item" role="listitem">
-          <div>
-            ${thumbHtml}
-            <div class="cert-item__meta" style="margin-top: 12px;">
-              <span class="badge">${escapeHtml(cert.category)}</span>
-              <strong class="mono-text text-cyan">+${Number(cert.hours)}h</strong>
+          <div class="shelf-section">
+            <div class="shelf-bar" style="--shelf-color: ${area.color};">
+              <div class="shelf-bar__title">
+                <span class="dot ${area.dotClass}"></span>
+                <span>${area.label}</span>
+              </div>
+              <div class="shelf-bar__meta">
+                ${items.length} ${items.length === 1 ? "arquivo" : "arquivos"} • <strong style="color: ${area.color};">${shelfHours}h / ${shelfGoal}h</strong>
+              </div>
             </div>
-            <h4 class="cert-item__title">${escapeHtml(cert.name)}</h4>
+            <div class="vault-grid" role="list">
+              ${items.map(renderCertCard).join("")}
+            </div>
           </div>
-
-          <div class="cert-item__actions">
-            <button type="button" class="btn btn--ghost" style="flex: 1;" data-action="preview" data-id="${cert.id}">
-              <i class="ph ph-eye"></i>
-              <span>Ver</span>
-            </button>
-            <button type="button" class="btn btn--ghost" style="flex: 1;" data-action="download" data-id="${cert.id}">
-              <i class="ph-bold ph-download-simple"></i>
-              <span>Baixar</span>
-            </button>
-            <button type="button" class="btn btn--icon" data-action="edit" data-id="${cert.id}" title="Editar certificado" aria-label="Editar certificado">
-              <i class="ph ph-pencil-simple"></i>
-            </button>
-            <button type="button" class="btn btn--icon" data-action="delete" data-id="${cert.id}" title="Excluir" aria-label="Excluir">
-              <i class="ph ph-trash"></i>
-            </button>
-          </div>
-        </article>
-      `;
+        `;
       })
+      .filter(Boolean)
       .join("");
+
+    vaultShelves.innerHTML = html;
+  }
+
+  function renderUI() {
+    renderChart();
+    renderShelves();
   }
 
   renderUI();
 
+  // Exportar Relatório PDF
   btnExportPdf.addEventListener("click", async () => {
     const span = btnExportPdf.querySelector("span");
     const originalText = span.textContent;
@@ -768,6 +1062,7 @@ async function initDashboard() {
       : "Toque para enviar a imagem do certificado";
   });
 
+  // Salvar Novo Certificado
   certForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = document.getElementById("cert-name").value.trim();
@@ -824,7 +1119,8 @@ async function initDashboard() {
     }
   });
 
-  vaultGrid.addEventListener("click", async (e) => {
+  // Ações nas Prateleiras (Ver, Baixar, Editar, Excluir)
+  vaultShelves.addEventListener("click", async (e) => {
     const trigger = e.target.closest("[data-action]");
     if (!trigger) return;
 
@@ -848,14 +1144,17 @@ async function initDashboard() {
       a.download = cert.fileName || `${cert.name}.jpg`;
       a.click();
     }
+
     if (action === "edit") {
+      const area = AREAS[normalizeAreaKey(cert.category)];
       editCertId.value = cert.id;
       editCertName.value = cert.name;
-      editCertCategory.value = cert.category;
+      editCertCategory.value = area.categoryValue;
       editCertHours.value = cert.hours;
       editCertFile.value = "";
       editCertModal.showModal();
     }
+
     if (action === "delete") {
       await deleteLocalCert(id);
       certificates = certificates.filter((c) => c.id !== id);
@@ -872,10 +1171,79 @@ async function initDashboard() {
   });
 
   btnClosePreview.addEventListener("click", () => previewModal.close());
+  btnCloseEditCert.addEventListener("click", () => editCertModal.close());
 
+  // Salvar Edição de Certificado
+  editCertForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = editCertId.value;
+    const certIndex = certificates.findIndex((c) => c.id === id);
+    if (certIndex === -1) return;
+
+    const currentCert = certificates[certIndex];
+    const updatedName = editCertName.value.trim();
+    const updatedCategory = editCertCategory.value;
+    const updatedHours = Number(editCertHours.value);
+    const newFile = editCertFile.files[0];
+
+    if (!updatedName || updatedHours <= 0) return;
+
+    try {
+      btnSaveEditText.textContent = "Salvando...";
+
+      let updatedFileData = currentCert.fileData;
+      let updatedFileName = currentCert.fileName;
+
+      if (newFile) {
+        updatedFileData = await compressFileToDataUrl(newFile);
+        updatedFileName = newFile.type.startsWith("image/")
+          ? newFile.name.replace(/\.[^.]+$/, "") + ".jpg"
+          : newFile.name;
+      }
+
+      const updatedCert = {
+        ...currentCert,
+        name: updatedName,
+        category: updatedCategory,
+        hours: updatedHours,
+        fileName: updatedFileName,
+        fileData: updatedFileData
+      };
+
+      await saveLocalCert(updatedCert);
+      certificates[certIndex] = updatedCert;
+      renderUI();
+      editCertModal.close();
+
+      const { doc, setDoc } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js");
+      const { fbDb } = await initFirebaseModules();
+      const encrypted = await encryptMeta(profile.uid, {
+        name: updatedCert.name,
+        fileName: updatedCert.fileName
+      });
+
+      await setDoc(doc(fbDb, "users", profile.uid, "certificates", updatedCert.id), {
+        cipherMeta: encrypted.cipherMeta,
+        iv: encrypted.iv,
+        fileData: updatedCert.fileData,
+        hours: updatedCert.hours,
+        category: updatedCert.category,
+        createdAt: updatedCert.createdAt
+      });
+    } catch (err) {
+      alert(err.message || "Erro ao atualizar certificado.");
+    } finally {
+      btnSaveEditText.textContent = "Salvar Alterações";
+    }
+  });
+
+  // Configurações de Metas por Área (abaixo do gráfico)
   btnOpenQuota.addEventListener("click", () => {
     document.getElementById("input-course").value = profile.course || "Administração - UFSJ";
-    document.getElementById("input-quota").value = profile.quota || 200;
+    document.getElementById("quota-complementares").value = profile.quotas.complementares;
+    document.getElementById("quota-extensao").value = profile.quotas.extensao;
+    document.getElementById("quota-pesquisa").value = profile.quotas.pesquisa;
+    document.getElementById("quota-monitoria").value = profile.quotas.monitoria;
     quotaModal.showModal();
   });
 
@@ -883,7 +1251,15 @@ async function initDashboard() {
 
   quotaForm.addEventListener("submit", async () => {
     profile.course = document.getElementById("input-course").value.trim();
-    profile.quota = Number(document.getElementById("input-quota").value) || 200;
+    profile.quotas = {
+      complementares: Math.max(0, Number(document.getElementById("quota-complementares").value) || 0),
+      extensao: Math.max(0, Number(document.getElementById("quota-extensao").value) || 0),
+      pesquisa: Math.max(0, Number(document.getElementById("quota-pesquisa").value) || 0),
+      monitoria: Math.max(0, Number(document.getElementById("quota-monitoria").value) || 0)
+    };
+    const totalQuota = getTotalQuota(profile.quotas);
+    profile.quota = totalQuota;
+
     localStorage.setItem("chronos_user", JSON.stringify(profile));
     renderUI();
 
@@ -892,17 +1268,18 @@ async function initDashboard() {
       const { fbDb } = await initFirebaseModules();
       await setDoc(doc(fbDb, "users", profile.uid), {
         course: profile.course,
-        quota: profile.quota,
+        quota: Math.min(Math.max(totalQuota, 10), 5000),
+        quotas: profile.quotas,
         updatedAt: Date.now()
       }, { merge: true });
     } catch (err) {
-      console.warn("Erro ao atualizar cota:", err);
+      console.warn("Erro ao salvar metas por área:", err);
     }
   });
 
   searchInput.addEventListener("input", (e) => {
     searchQuery = e.target.value.trim().toLowerCase();
-    renderUI();
+    renderShelves();
   });
 
   btnLogout.addEventListener("click", () => {
@@ -911,7 +1288,7 @@ async function initDashboard() {
   });
 
   // ==========================================================================
-  // FORMULÁRIO DE BUGS E DICAS (INTEGRADO DENTRO DA ABA EXCLUSIVA FAQ)
+  // FORMULÁRIO DE BUGS E DICAS (ABA EXCLUSIVA FAQ)
   // ==========================================================================
   const feedbackForm = document.getElementById("feedback-form");
   const btnSubmitFeedback = document.getElementById("btn-submit-feedback");
@@ -954,7 +1331,7 @@ async function initDashboard() {
           feedbackStatus.hidden = true;
         }, 3000);
       } catch (err) {
-        alert("Não foi possível enviar agora. Verifique se publicou as regras da coleção feedbacks no Firestore.");
+        alert("Não foi possível enviar agora. Verifique se publicou as regras no Firestore.");
         console.error("Erro ao salvar feedback:", err);
       } finally {
         btnSubmitFeedback.disabled = false;
@@ -964,7 +1341,7 @@ async function initDashboard() {
   }
 
   // ==========================================================================
-  // PAINEL ADMIN BLINDADO (SÓ APARECE SE FOR EXATAMENTE pedroeliasm08@gmail.com)
+  // PAINEL ADMIN BLINDADO (EXCLUSIVO: pedroeliasm08@gmail.com)
   // ==========================================================================
   const ADMIN_EMAIL = "pedroeliasm08@gmail.com";
   const btnAdminPanel = document.getElementById("btn-admin-panel");
@@ -978,7 +1355,6 @@ async function initDashboard() {
   );
 
   if (!isUserAdmin) {
-    // Remove completamente do DOM para qualquer outra conta (ex: pedroeliasm06@gmail.com)
     if (btnAdminPanel) btnAdminPanel.remove();
     if (adminModal) adminModal.remove();
   } else if (btnAdminPanel && adminModal) {
@@ -1151,4 +1527,9 @@ function escapeHtml(str) {
     '"': "&quot;",
     "'": "&#39;"
   })[char]);
+}
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
 }
