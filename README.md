@@ -20,6 +20,7 @@ O **Chronos Acadêmico** (`certificados-skylab`) é uma aplicação web progress
 * **🗜️ Compressor Inteligente de Imagens (Zero-Storage):** Fotos grandes tiradas pelo celular (5 MB a 10 MB) são otimizadas automaticamente no navegador via `Canvas API` (~120 KB) mantendo nitidez de leitura e permitindo armazenamento direto no Firestore sem custos de bucket externo.
 * **🛡️ Criptografia Client-Side (AES-GCM 256-bit):** Os metadados dos certificados são criptografados no próprio navegador utilizando a `Web Crypto API` (`PBKDF2` + `AES-GCM`) antes de irem para a nuvem, combinados com cache local ultrarrápido via `IndexedDB`.
 * **📄 Exportação de Relatório Oficial em PDF (A4):** Gera com 1 clique um documento A4 via `jsPDF` contendo cabeçalho institucional, resumo da meta, tabela numerada de atividades e páginas de anexo com a imagem de cada certificado centralizada.
+* **🗂️ Certificados Não Curriculares:** categoria para certificados fora da faculdade — ficam guardados no cofre, mas não contam horas, não entram nas metas/gráfico nem no dossiê PDF.
 * **✏️ Gestão Completa do Cofre:** Visualização em tela cheia, edição de título/categoria/horas/imagem, busca em tempo real e download individual de comprovantes.
 * **💬 Aba Exclusiva de FAQ & Suporte + Painel Admin:** Central de dúvidas frequentes integrada com envio de relatos de bugs/sugestões e painel exclusivo do administrador para responder diretamente ao e-mail do estudante via Gmail ou cliente nativo.
 * **⚖️ Conformidade Legal Pós-Login:** Modal de aceite obrigatório dos Termos de Uso e Política de Privacidade registrado no perfil do usuário.
@@ -76,40 +77,32 @@ Para configurar o banco de dados no console do Firebase (**Firestore Database > 
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
-
     match /users/{userId} {
       allow read, delete: if isOwner(userId);
-      
       allow create, update: if isOwner(userId)
-        && request.resource.data.keys().hasAll(['quota', 'updatedAt'])
-        && request.resource.data.quota is number
-        && request.resource.data.quota >= 10
-        && request.resource.data.quota <= 5000;
-
+        && (!('quota' in request.resource.data)
+            || (request.resource.data.quota is number
+                && request.resource.data.quota >= 0
+                && request.resource.data.quota <= 10000));
       match /certificates/{certId} {
         allow read, delete: if isOwner(userId);
-
         allow create, update: if isOwner(userId)
-          && request.resource.data.keys().hasAll([
-            'cipherMeta',
-            'iv',
-            'fileData',
-            'hours',
-            'category',
-            'createdAt'
-          ])
-          && request.resource.data.cipherMeta is string
-          && request.resource.data.fileData is string
-          && request.resource.data.hours is number
-          && request.resource.data.hours > 0
-          && request.resource.data.hours <= 1000;
+          && (!('fileData' in request.resource.data) || request.resource.data.fileData is string)
+          && (!('cipherMeta' in request.resource.data) || request.resource.data.cipherMeta is string)
+          && (!('category' in request.resource.data) || request.resource.data.category is string)
+          && (!('hours' in request.resource.data)
+              || request.resource.data.hours is string
+              || (request.resource.data.hours is number
+                  && request.resource.data.hours >= 0
+                  && request.resource.data.hours <= 10000));
+      }
+      match /{document=**} {
+        allow read, write: if isOwner(userId);
       }
     }
-
     match /feedbacks/{feedbackId} {
       allow create: if request.auth != null
         && request.resource.data.uid == request.auth.uid
@@ -117,11 +110,9 @@ service cloud.firestore {
         && request.resource.data.message is string
         && request.resource.data.message.size() >= 3
         && request.resource.data.message.size() <= 2000;
-
-      allow read: if request.auth != null 
+      allow read: if request.auth != null
         && (request.auth.uid == resource.data.uid || request.auth.token.email == 'pedroeliasm08@gmail.com');
-
-      allow update, delete: if request.auth != null 
+      allow update, delete: if request.auth != null
         && request.auth.token.email == 'pedroeliasm08@gmail.com';
     }
   }

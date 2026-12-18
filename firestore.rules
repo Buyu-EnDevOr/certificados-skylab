@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && (!('quota' in request.resource.data)
+            || (request.resource.data.quota is number
+                && request.resource.data.quota >= 0
+                && request.resource.data.quota <= 10000));
+      match /certificates/{certId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && (!('fileData' in request.resource.data) || request.resource.data.fileData is string)
+          && (!('cipherMeta' in request.resource.data) || request.resource.data.cipherMeta is string)
+          && (!('category' in request.resource.data) || request.resource.data.category is string)
+          && (!('hours' in request.resource.data)
+              || request.resource.data.hours is string
+              || (request.resource.data.hours is number
+                  && request.resource.data.hours >= 0
+                  && request.resource.data.hours <= 10000));
+      }
+      match /{document=**} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+    match /feedbacks/{feedbackId} {
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.type in ['bug', 'dica']
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 3
+        && request.resource.data.message.size() <= 2000;
+      allow read: if request.auth != null
+        && (request.auth.uid == resource.data.uid || request.auth.token.email == 'pedroeliasm08@gmail.com');
+      allow update, delete: if request.auth != null
+        && request.auth.token.email == 'pedroeliasm08@gmail.com';
+    }
+  }
+}

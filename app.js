@@ -57,10 +57,28 @@ const AREAS = {
     color: "#fbbf24",
     badgeClass: "badge--monitoria",
     dotClass: "dot--monitoria"
+  },
+  // Certificado fora da faculdade: guardado no cofre, mas NÃO conta horas,
+  // NÃO entra nas metas/quotas e NÃO aparece no gráfico nem no dossiê PDF.
+  naocurricular: {
+    key: "naocurricular",
+    label: "Não Curriculares",
+    short: "Não curricular",
+    categoryValue: "Não curricular",
+    color: "#94a3b8",
+    badgeClass: "badge--naocurricular",
+    dotClass: "dot--naocurricular"
   }
 };
 
+// Áreas curriculares (contam horas, têm meta e aparecem no gráfico)
 const AREA_KEYS = ["complementares", "extensao", "pesquisa", "monitoria"];
+// Todas as prateleiras do cofre, incluindo os não curriculares
+const SHELF_KEYS = [...AREA_KEYS, "naocurricular"];
+
+function isNonCurricular(categoryStr) {
+  return normalizeAreaKey(categoryStr) === "naocurricular";
+}
 const SAFE_DATA_URL_REGEX = /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/=]+$/;
 
 function isSafeDataUrl(value) {
@@ -84,6 +102,7 @@ function dataUrlToBlobUrl(dataUrl) {
 
 function normalizeAreaKey(categoryStr) {
   const clean = String(categoryStr || "").toLowerCase();
+  if (clean.includes("não curricular") || clean.includes("nao curricular")) return "naocurricular";
   if (clean.includes("extens")) return "extensao";
   if (clean.includes("pesquis")) return "pesquisa";
   if (clean.includes("monitor") || clean.includes("estág") || clean.includes("estag")) return "monitoria";
@@ -387,7 +406,9 @@ async function generateCompletePdfReport(profile, certificates) {
 
   const quotas = normalizeUserQuotas(profile);
   const doneByArea = { complementares: 0, extensao: 0, pesquisa: 0, monitoria: 0 };
-  certificates.forEach((c) => {
+  // Dossiê é só curricular: não curriculares ficam fora da tabela, dos anexos e das somas
+  const curricularCerts = certificates.filter((c) => !isNonCurricular(c.category));
+  curricularCerts.forEach((c) => {
     doneByArea[normalizeAreaKey(c.category)] += Number(c.hours) || 0;
   });
 
@@ -448,7 +469,7 @@ async function generateCompletePdfReport(profile, certificates) {
   y += 8;
 
   doc.setFont("helvetica", "normal");
-  certificates.forEach((cert, index) => {
+  curricularCerts.forEach((cert, index) => {
     if (y > 265) {
       doc.addPage();
       y = 20;
@@ -484,8 +505,8 @@ async function generateCompletePdfReport(profile, certificates) {
   doc.text("TOTAL GERAL COMPUTADO", 18, y + 6);
   doc.text(`${totalDone}h / ${totalQuota}h`, 172, y + 6);
 
-  for (let i = 0; i < certificates.length; i++) {
-    const cert = certificates[i];
+  for (let i = 0; i < curricularCerts.length; i++) {
+    const cert = curricularCerts[i];
     if (!isSafeDataUrl(cert.fileData) || !cert.fileData.startsWith("data:image/")) continue;
 
     const areaInfo = AREAS[normalizeAreaKey(cert.category)];
@@ -935,7 +956,7 @@ async function initDashboard(firebaseUser) {
     const totals = { complementares: 0, extensao: 0, pesquisa: 0, monitoria: 0 };
     certificates.forEach((cert) => {
       const key = normalizeAreaKey(cert.category);
-      totals[key] += Number(cert.hours) || 0;
+      if (key in totals) totals[key] += Number(cert.hours) || 0;
     });
     return totals;
   }
@@ -1132,7 +1153,7 @@ async function initDashboard(firebaseUser) {
     const hoursEl = document.createElement("strong");
     hoursEl.className = "mono-text";
     hoursEl.style.color = area.color;
-    hoursEl.textContent = `+${Number(cert.hours)}h`;
+    hoursEl.textContent = isNonCurricular(cert.category) ? "não conta horas" : `+${Number(cert.hours)}h`;
 
     metaRow.append(badge, hoursEl);
 
@@ -1215,7 +1236,7 @@ async function initDashboard(firebaseUser) {
       return;
     }
 
-    const shelvesToRender = activeFilterType === "all" ? AREA_KEYS : [activeFilterType];
+    const shelvesToRender = activeFilterType === "all" ? SHELF_KEYS : [activeFilterType];
 
     shelvesToRender.forEach((areaKey) => {
       const items = sortCertificates(
@@ -1249,7 +1270,7 @@ async function initDashboard(firebaseUser) {
       );
       const hoursStrong = document.createElement("strong");
       hoursStrong.style.color = area.color;
-      hoursStrong.textContent = `${shelfHours}h / ${shelfGoal}h`;
+      hoursStrong.textContent = areaKey === "naocurricular" ? "fora das horas" : `${shelfHours}h / ${shelfGoal}h`;
       metaWrap.appendChild(hoursStrong);
 
       bar.append(titleWrap, metaWrap);
@@ -1282,6 +1303,19 @@ async function initDashboard(firebaseUser) {
     }
   });
 
+  // Não curricular: horas não são exigidas (nem contadas)
+  function syncHoursRequirement(categorySelect, hoursInput) {
+    const nonCurricular = isNonCurricular(categorySelect.value);
+    hoursInput.required = !nonCurricular;
+    hoursInput.disabled = nonCurricular;
+    hoursInput.placeholder = nonCurricular ? "Não conta horas" : "Ex: 10";
+    if (nonCurricular) hoursInput.value = "";
+  }
+  const certCategorySelect = document.getElementById("cert-category");
+  const certHoursInput = document.getElementById("cert-hours");
+  certCategorySelect.addEventListener("change", () => syncHoursRequirement(certCategorySelect, certHoursInput));
+  editCertCategory.addEventListener("change", () => syncHoursRequirement(editCertCategory, editCertHours));
+
   certFileInput.addEventListener("change", () => {
     const file = certFileInput.files[0];
     dropzoneText.textContent = file
@@ -1294,10 +1328,11 @@ async function initDashboard(firebaseUser) {
     e.preventDefault();
     const name = document.getElementById("cert-name").value.trim().slice(0, 160);
     const category = AREAS[normalizeAreaKey(document.getElementById("cert-category").value)].categoryValue;
-    const hours = Number(document.getElementById("cert-hours").value);
+    const nonCurricular = isNonCurricular(category);
+    const hours = nonCurricular ? 0 : Number(document.getElementById("cert-hours").value);
     const file = certFileInput.files[0];
 
-    if (!file || !name || hours <= 0 || hours > 1000) return;
+    if (!file || !name || (!nonCurricular && (hours <= 0 || hours > 1000))) return;
 
     try {
       btnSubmitText.textContent = "Validando e salvando...";
@@ -1335,6 +1370,7 @@ async function initDashboard(firebaseUser) {
       renderUI();
 
       certForm.reset();
+      syncHoursRequirement(certCategorySelect, certHoursInput);
       dropzoneText.textContent = "Toque para enviar a imagem do certificado";
     } catch (err) {
       alert(err.message || "Erro ao processar ou salvar o certificado.");
@@ -1365,7 +1401,7 @@ async function initDashboard(firebaseUser) {
 
     if (action === "preview") {
       clearPreviewModal();
-      previewTitle.textContent = `${cert.name} (+${cert.hours}h)`;
+      previewTitle.textContent = isNonCurricular(cert.category) ? cert.name : `${cert.name} (+${cert.hours}h)`;
 
       const blobUrl = dataUrlToBlobUrl(cert.fileData);
       if (!blobUrl) {
@@ -1414,6 +1450,8 @@ async function initDashboard(firebaseUser) {
       editCertName.value = cert.name;
       editCertCategory.value = area.categoryValue;
       editCertHours.value = cert.hours;
+      syncHoursRequirement(editCertCategory, editCertHours);
+      if (!isNonCurricular(cert.category)) editCertHours.value = cert.hours;
       editCertFile.value = "";
       editCertModal.showModal();
     }
@@ -1445,10 +1483,11 @@ async function initDashboard(firebaseUser) {
     const currentCert = certificates[certIndex];
     const updatedName = editCertName.value.trim().slice(0, 160);
     const updatedCategory = AREAS[normalizeAreaKey(editCertCategory.value)].categoryValue;
-    const updatedHours = Number(editCertHours.value);
+    const updatedNonCurricular = isNonCurricular(updatedCategory);
+    const updatedHours = updatedNonCurricular ? 0 : Number(editCertHours.value);
     const newFile = editCertFile.files[0];
 
-    if (!updatedName || updatedHours <= 0 || updatedHours > 1000) return;
+    if (!updatedName || (!updatedNonCurricular && (updatedHours <= 0 || updatedHours > 1000))) return;
 
     try {
       btnSaveEditText.textContent = "Salvando...";

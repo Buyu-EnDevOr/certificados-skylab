@@ -434,6 +434,7 @@
   .dot--extensao { background: var(--color-violet-500); }
   .dot--pesquisa { background: var(--color-emerald-400); }
   .dot--monitoria { background: var(--color-amber-400); }
+  .dot--naocurricular { background: #94a3b8; }
 
   /* =========================================================================
      GRÁFICO MULTI-SEGMENTO & LEGENDA (ex: 26h/150h)
@@ -685,6 +686,7 @@
     &.badge--extensao { background: rgba(139, 92, 246, 0.16); color: #c4b5fd; border-color: rgba(139, 92, 246, 0.38); }
     &.badge--pesquisa { background: rgba(52, 211, 153, 0.14); color: var(--color-emerald-400); border-color: rgba(52, 211, 153, 0.35); }
     &.badge--monitoria { background: rgba(251, 191, 36, 0.14); color: var(--color-amber-400); border-color: rgba(251, 191, 36, 0.35); }
+    &.badge--naocurricular { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); }
   }
 
   /* FAQ & Suporte */
